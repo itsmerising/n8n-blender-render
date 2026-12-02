@@ -47,6 +47,13 @@ jobs:
       - name: Install Blender (via snap)
         run: |
           sudo snap install blender --classic
+          echo "Blender installed"
+
+      - name: Verify Blender
+        run: |
+          which blender || echo "blender not in PATH"
+          /snap/bin/blender --version || echo "blender not at /snap/bin/blender"
+          ls -la /snap/bin/ | grep blender || echo "no blender in /snap/bin"
 
       - name: Install FFmpeg
         run: |
@@ -72,7 +79,7 @@ jobs:
         run: |
           echo "JOB_ID=$JOB_ID"
           echo "BLEND_PATH=$BLEND_PATH"
-          blender -b -P render.py -- \
+          /snap/bin/blender -b -P render.py -- \
             --job_id "$JOB_ID" \
             --manim_script "$MANIM_SCRIPT" \
             --overlay_position "$OVERLAY_POSITION" \
