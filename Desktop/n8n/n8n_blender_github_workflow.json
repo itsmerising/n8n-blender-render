@@ -1,0 +1,190 @@
+{
+  "name": "YT - Blender Cloud Render",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "blender-render",
+        "options": {}
+      },
+      "id": "webhook-start",
+      "name": "Webhook: Start Render",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "const body = $json;\nconst jobId = `yt-${new Date().toISOString().replace(/[:.]/g, '').slice(0, 15)}`;\n\nreturn {\n  job_id: jobId,\n  script_url: `https://gist.githubusercontent.com/${$credentials.gistUser}/${body.gist_id}/raw/render.py`,\n  blend_url: `https://gist.githubusercontent.com/${$credentials.gistUser}/${body.gist_id}/raw/scene.blend`,\n  manim_script_b64: body.manim_script_b64 || '',\n  overlay_position: body.overlay_position || 'center',\n  overlay_scale: body.overlay_scale || '0.3'\n};"
+      },
+      "id": "prepare-dispatch",
+      "name": "Prepare Dispatch Payload",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://api.github.com/repos/{{$credentials.githubOwner}}/{{$credentials.githubRepo}}/actions/workflows/blender-render.yml/dispatches",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer {{$credentials.githubPat}}",
+          "Accept": "application/vnd.github+json"
+        },
+        "body": "={{JSON.stringify({ ref: 'main', inputs: { script_url: $json.script_url, job_id: $json.job_id, blend_url: $json.blend_url, manim_script_b64: $json.manim_script_b64, overlay_position: $json.overlay_position, overlay_scale: $json.overlay_scale })}}"
+      },
+      "id": "dispatch-gh",
+      "name": "Dispatch GitHub Actions",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [750, 300],
+      "credentials": {
+        "httpHeaderAuth": "GitHub PAT"
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://api.github.com/repos/{{$credentials.githubOwner}}/{{$credentials.githubRepo}}/actions/runs/{{$json.run_id}}",
+        "method": "GET",
+        "headers": {
+          "Authorization": "Bearer {{$credentials.githubPat}}",
+          "Accept": "application/vnd.github+json"
+        }
+      },
+      "id": "poll-status",
+      "name": "Poll Workflow Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1000, 300],
+      "credentials": {
+        "httpHeaderAuth": "GitHub PAT"
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.conclusion}}",
+              "operation": "notEqual",
+              "value2": "success"
+            }
+          ]
+        }
+      },
+      "id": "check-failed",
+      "name": "Check Failed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1250, 300]
+    },
+    {
+      "parameters": {
+        "amount": 30,
+        "unit": "seconds"
+      },
+      "id": "wait-poll",
+      "name": "Wait 30s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1,
+      "position": [1250, 150]
+    },
+    {
+      "parameters": {
+        "url": "https://api.github.com/repos/{{$credentials.githubOwner}}/{{$credentials.githubRepo}}/actions/artifacts/{{$json.artifacts[0].id}}/zip",
+        "method": "GET",
+        "headers": {
+          "Authorization": "Bearer {{$credentials.githubPat}}",
+          "Accept": "application/vnd.github+json"
+        },
+        "responseFormat": "file"
+      },
+      "id": "download-artifact",
+      "name": "Download MP4 Artifact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1500, 300],
+      "credentials": {
+        "httpHeaderAuth": "GitHub PAT"
+      }
+    },
+    {
+      "parameters": {
+        "operation": "upload",
+        "fileProperty": "data",
+        "binaryProperty": "data",
+        "additionalFields": {
+          "title": "={{$json.job_id}}",
+          "description": "Rendered via Blender + GitHub Actions",
+          "privacyStatus": "private"
+        }
+      },
+      "id": "youtube-upload",
+      "name": "Upload to YouTube",
+      "type": "n8n-nodes-base.youtube",
+      "typeVersion": 1,
+      "position": [1750, 300],
+      "credentials": {
+        "youtubeOAuth2Api": "YouTube OAuth2"
+      }
+    },
+    {
+      "parameters": {
+        "message": "✅ Render complete: {{$json.job_id}}\nVideo: {{$json.video_url}}"
+      },
+      "id": "notify-success",
+      "name": "Notify Success",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [2000, 300],
+      "credentials": {
+        "telegramApi": "Telegram Bot"
+      }
+    },
+    {
+      "parameters": {
+        "message": "❌ Render failed: {{$json.job_id}}\nReason: {{$json.conclusion}}"
+      },
+      "id": "notify-fail",
+      "name": "Notify Failure",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [1250, 450],
+      "credentials": {
+        "telegramApi": "Telegram Bot"
+      }
+    }
+  ],
+  "connections": {
+    "Webhook: Start Render": {
+      "main": [["Prepare Dispatch Payload"]]
+    },
+    "Prepare Dispatch Payload": {
+      "main": [["Dispatch GitHub Actions"]]
+    },
+    "Dispatch GitHub Actions": {
+      "main": [["Poll Workflow Status"]]
+    },
+    "Poll Workflow Status": {
+      "main": [["Check Failed"]]
+    },
+    "Check Failed": {
+      "main": [
+        ["Notify Failure"],
+        ["Wait 30s"]
+      ]
+    },
+    "Wait 30s": {
+      "main": [["Poll Workflow Status"]]
+    },
+    "Download MP4 Artifact": {
+      "main": [["Upload to YouTube"]]
+    },
+    "Upload to YouTube": {
+      "main": [["Notify Success"]]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "versionId": "1"
+}

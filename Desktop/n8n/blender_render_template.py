@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""
+Blender render script with optional Manim overlay support.
+Run via: blender -b scene.blend -P this_script.py -- --job_id "yt-123" [--manim_script "..."] [--overlay_position "tl|tr|bl|br|center"]
+"""
+
+import bpy
+import sys
+import argparse
+import os
+import subprocess
+import tempfile
+
+# Parse args from Blender's argv
+argv = sys.argv
+if "--" in argv:
+    argv = argv[argv.index("--") + 1:]
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--job_id", default="render")
+parser.add_argument("--manim_script", default="", help="Manim Python script as string (base64 encoded)")
+parser.add_argument("--overlay_position", default="center", choices=["tl", "tr", "bl", "br", "center"])
+parser.add_argument("--overlay_scale", type=float, default=0.3, help="Overlay scale relative to main video")
+args = parser.parse_args(argv)
+
+# ============ RENDER SETTINGS (low RAM, CPU-friendly) ============
+scene = bpy.context.scene
+scene.render.engine = 'BLENDER_EEVEE_NEXT'
+scene.render.resolution_x = 1920
+scene.render.resolution_y = 1080
+scene.render.fps = 30
+scene.render.image_settings.file_format = 'FFMPEG'
+scene.render.ffmpeg.format = 'MPEG4'
+scene.render.ffmpeg.codec = 'H264'
+scene.render.ffmpeg.constant_rate_factor = 'PERC_LOSSLESS'
+scene.render.ffmpeg.ffmpeg_preset = 'GOOD'
+scene.render.threads_mode = 'FIXED'
+scene.render.threads = 2
+
+# Output path
+output_path = f"/tmp/{args.job_id}.mp4"
+scene.render.filepath = output_path
+
+# ============ EEVEE SETTINGS ============
+scene.eevee.taa_render_samples = 16
+scene.eevee.use_ssr = False
+scene.eevee.use_ssr_refraction = False
+scene.render.use_motion_blur = False
+
+# ============ YOUR ANIMATION CODE HERE ============
+# Example: Simple cube animation
+# bpy.ops.mesh.primitive_cube_add(location=(0, 0, 0))
+# cube = bpy.context.active_object
+# cube.keyframe_insert(data_path="location", frame=1)
+# cube.location.x = 5
+# cube.keyframe_insert(data_path="location", frame=90)
+
+# ============ RENDER MAIN VIDEO ============
+print(f"Rendering main video to {output_path}...")
+bpy.ops.render.render(animation=True, write_still=False)
+print("Main render done.")
+
+# ============ MANIM OVERLAY (if provided) ============
+if args.manim_script:
+    import base64
+    manim_code = base64.b64decode(args.manim_script).decode('utf-8')
+    
+    # Write Manim script to temp file
+    with tempfile.NamedTemporaryFile(mode='w', suffix='.py', delete=False) as f:
+        f.write(manim_code)
+        manim_file = f.name
+    
+    # Output for Manim (transparent WebM)
+    manim_output = f"/tmp/{args.job_id}_overlay.webm"
+    
+    # Run Manim with transparent background
+    cmd = [
+        "manim", "render", manim_file,
+        "--format=webm",
+        "--transparent",
+        "-o", f"{args.job_id}_overlay",
+        "--media-dir", "/tmp/manim_media"
+    ]
+    
+    print(f"Running Manim: {' '.join(cmd)}")
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    
+    if result.returncode != 0:
+        print(f"Manim failed: {result.stderr}")
+    else:
+        # Find the generated WebM
+        import glob
+        webm_files = glob.glob(f"/tmp/manim_media/**/{args.job_id}_overlay.webm", recursive=True)
+        if webm_files:
+            manim_output = webm_files[0]
+            print(f"Manim overlay generated: {manim_output}")
+            
+            # Composite with FFmpeg
+            final_output = f"/tmp/{args.job_id}_final.mp4"
+            
+            # Position mapping
+            pos_map = {
+                "tl": "10:10",
+                "tr": "W-w-10:10",
+                "bl": "10:H-h-10",
+                "br": "W-w-10:H-h-10",
+                "center": "(W-w)/2:(H-h)/2"
+            }
+            overlay_pos = pos_map[args.overlay_position]
+            scale = args.overlay_scale
+            
+            ffmpeg_cmd = [
+                "ffmpeg", "-y",
+                "-i", output_path,
+                "-i", manim_output,
+                "-filter_complex",
+                f"[1:v]scale=iw*{scale}:ih*{scale}[overlay];[0:v][overlay]overlay={overlay_pos}",
+                "-c:v", "libx264", "-preset", "fast", "-crf", "18",
+                "-c:a", "copy",
+                final_output
+            ]
+            
+            print(f"Compositing with FFmpeg...")
+            subprocess.run(ffmpeg_cmd, check=True)
+            
+            # Replace original with composited version
+            os.replace(final_output, output_path)
+            print(f"Final video with overlay: {output_path}")
+        else:
+            print("No Manim output found")
+    
+    # Cleanup
+    try:
+        os.unlink(manim_file)
+    except:
+        pass
+
+print("Done.")

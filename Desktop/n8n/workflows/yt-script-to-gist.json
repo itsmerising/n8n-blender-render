@@ -1,0 +1,85 @@
+{
+  "name": "YT - Script to Gist",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "yt-script-to-gist",
+        "options": {}
+      },
+      "id": "webhook-input",
+      "name": "Webhook: Script Input",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "const { script_content, blend_b64, description, gist_id } = $json;\n\nif (!script_content) {\n  throw new Error('script_content is required');\n}\n\nconst files = {\n  'render.py': { content: script_content }\n};\n\nif (blend_b64) {\n  const blendBuffer = Buffer.from(blend_b64, 'base64');\n  files['scene.blend'] = { content: blendBuffer.toString('binary') };\n}\n\nreturn {\n  files,\n  description: description || 'YT Automation Blender assets',\n  public: false,\n  gist_id: gist_id || null\n};"
+      },
+      "id": "prepare-gist",
+      "name": "Prepare Gist Payload",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{$json.gist_id ? `https://api.github.com/gists/${$json.gist_id}` : 'https://api.github.com/gists'}",
+        "method": "={{$json.gist_id ? 'PATCH' : 'POST'}",
+        "headers": {
+          "Authorization": "Bearer {{$credentials.githubPat}}",
+          "Accept": "application/vnd.github+json",
+          "Content-Type": "application/json"
+        },
+        "body": "={{JSON.stringify({ files: $json.files, description: $json.description, public: $json.public })}",
+        "responseFormat": "json"
+      },
+      "id": "create-update-gist",
+      "name": "Create/Update Gist",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [750, 300],
+      "credentials": {
+        "httpHeaderAuth": "GitHub PAT"
+      }
+    },
+    {
+      "parameters": {
+        "functionCode": "const gist = $json;\nconst gistId = gist.id;\nconst rawBase = `https://gist.githubusercontent.com/${gist.owner.login}/${gistId}/raw`;\n\nreturn {\n  gist_id: gistId,\n  gist_url: gist.html_url,\n  script_url: `${rawBase}/render.py`,\n  blend_url: gist.files['scene.blend'] ? `${rawBase}/scene.blend` : null,\n  description: gist.description\n};"
+      },
+      "id": "extract-urls",
+      "name": "Extract Raw URLs",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "respond",
+      "name": "Respond with Gist Info",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1250, 300]
+    }
+  ],
+  "connections": {
+    "Webhook: Script Input": {
+      "main": [["Prepare Gist Payload"]]
+    },
+    "Prepare Gist Payload": {
+      "main": [["Create/Update Gist"]]
+    },
+    "Create/Update Gist": {
+      "main": [["Extract Raw URLs"]]
+    },
+    "Extract Raw URLs": {
+      "main": [["Respond with Gist Info"]]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "versionId": "1"
+}
