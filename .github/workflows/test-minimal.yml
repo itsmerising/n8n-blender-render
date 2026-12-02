@@ -1,0 +1,28 @@
+name: Test Minimal
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test Install
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Install Blender (via snap)
+        run: |
+          sudo snap install blender --classic
+          blender --version
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          ffmpeg -version
+
+      - name: Install Python packages
+        run: |
+          pip3 install --no-cache-dir manim
+          python3 -c "import manim; print(manim.__version__)"
