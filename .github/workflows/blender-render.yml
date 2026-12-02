@@ -44,19 +44,18 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Blender (via snap)
+      - name: Install Blender (via apt)
         run: |
-          sudo snap install blender --classic
-          echo "Blender installed"
+          sudo apt-get update && sudo apt-get install -y blender
 
       - name: Verify Blender
         run: |
-          /snap/bin/blender --version
-          /snap/bin/blender -b -P -c "import bpy; print('bpy ok'); print(bpy.app.version)"
+          blender --version
+          blender -b -P -c "import bpy; print('bpy ok'); print(bpy.app.version)"
 
       - name: Install FFmpeg
         run: |
-          sudo apt-get update && sudo apt-get install -y ffmpeg
+          sudo apt-get install -y ffmpeg
 
       - name: Download render script
         run: |
@@ -78,7 +77,7 @@ jobs:
         run: |
           echo "JOB_ID=$JOB_ID"
           echo "BLEND_PATH=$BLEND_PATH"
-          /snap/bin/blender -b -P render.py -- \
+          blender -b -P render.py -- \
             --job_id "$JOB_ID" \
             --manim_script "$MANIM_SCRIPT" \
             --overlay_position "$OVERLAY_POSITION" \
