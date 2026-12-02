@@ -31,17 +31,15 @@ scene.render.engine = 'BLENDER_EEVEE_NEXT'
 scene.render.resolution_x = 1920
 scene.render.resolution_y = 1080
 scene.render.fps = 30
-scene.render.image_settings.file_format = 'FFMPEG'
-scene.render.ffmpeg.format = 'MPEG4'
-scene.render.ffmpeg.codec = 'H264'
-scene.render.ffmpeg.constant_rate_factor = 'PERC_LOSSLESS'
-scene.render.ffmpeg.ffmpeg_preset = 'GOOD'
+scene.render.image_settings.file_format = 'PNG'  # Use PNG frames, combine with FFmpeg
+scene.render.image_settings.color_mode = 'RGB'
 scene.render.threads_mode = 'FIXED'
 scene.render.threads = 2
 
-# Output path
-output_path = f"/tmp/{args.job_id}.mp4"
-scene.render.filepath = output_path
+# Output directory for frames
+frame_dir = f"/tmp/{args.job_id}_frames"
+os.makedirs(frame_dir, exist_ok=True)
+scene.render.filepath = os.path.join(frame_dir, "frame_")
 
 # ============ EEVEE SETTINGS ============
 scene.eevee.taa_render_samples = 16
@@ -81,10 +79,45 @@ else:
     light = bpy.context.active_object
     light.data.energy = 5
 
-# ============ RENDER MAIN VIDEO ============
-print(f"Rendering main video to {output_path}...")
+# ============ RENDER FRAMES ============
+print(f"Rendering frames to {frame_dir}...")
 bpy.ops.render.render(animation=True, write_still=False)
-print("Main render done.")
+print("Frame render done.")
+
+# ============ COMBINE FRAMES TO MP4 WITH FFMPEG ============
+output_path = f"/tmp/{args.job_id}.mp4"
+print(f"Combining frames to {output_path}...")
+
+# Find rendered frames
+frame_files = sorted([f for f in os.listdir(frame_dir) if f.endswith('.png')])
+if not frame_files:
+    print("ERROR: No frames rendered!")
+    sys.exit(1)
+
+# Use FFmpeg to combine frames
+ffmpeg_cmd = [
+    "ffmpeg", "-y",
+    "-framerate", "30",
+    "-i", os.path.join(frame_dir, "frame_%04d.png"),
+    "-c:v", "libx264",
+    "-preset", "fast",
+    "-crf", "18",
+    "-pix_fmt", "yuv420p",
+    output_path
+]
+
+print(f"Running: {' '.join(ffmpeg_cmd)}")
+result = subprocess.run(ffmpeg_cmd, capture_output=True, text=True)
+
+if result.returncode != 0:
+    print(f"FFmpeg failed: {result.stderr}")
+    sys.exit(1)
+
+print(f"Main video created: {output_path}")
+
+# Cleanup frames
+import shutil
+shutil.rmtree(frame_dir, ignore_errors=True)
 
 # ============ MANIM OVERLAY (if provided) ============
 if args.manim_script:
