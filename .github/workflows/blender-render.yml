@@ -56,11 +56,19 @@ jobs:
         run: |
           curl -L -o render.py "${{ github.event.inputs.script_url }}"
           chmod +x render.py
+          echo "Script downloaded:"
+          head -30 render.py
 
       - name: Download .blend file (if provided)
         if: ${{ github.event.inputs.blend_url != '' }}
         run: |
           curl -L -o scene.blend "${{ github.event.inputs.blend_url }}"
+          ls -la scene.blend
+
+      - name: List /tmp before render
+        run: |
+          echo "=== /tmp before render ==="
+          ls -la /tmp/
 
       - name: Run Blender render
         env:
@@ -77,13 +85,17 @@ jobs:
             --overlay_scale "$OVERLAY_SCALE" \
             --blend_path "$BLEND_PATH"
 
+      - name: List /tmp after render
+        run: |
+          echo "=== /tmp after render ==="
+          ls -la /tmp/
+          echo "=== Searching for job files ==="
+          JOB_ID="${{ github.event.inputs.job_id }}"
+          find /tmp -name "*${JOB_ID}*" -type f 2>/dev/null
+
       - name: Find and verify output
         run: |
           JOB_ID="${{ github.event.inputs.job_id }}"
-          echo "Looking for output files..."
-          find /tmp -name "*${JOB_ID}*" -type f 2>/dev/null | head -20
-          ls -la /tmp/ 2>/dev/null | head -30
-          # Find the actual MP4 file
           OUTPUT_FILE=$(find /tmp -name "*${JOB_ID}*.mp4" -type f 2>/dev/null | head -1)
           if [ -z "$OUTPUT_FILE" ]; then
             echo "ERROR: No MP4 file found for job $JOB_ID"
