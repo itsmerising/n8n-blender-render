@@ -51,9 +51,8 @@ jobs:
 
       - name: Verify Blender
         run: |
-          which blender || echo "blender not in PATH"
-          /snap/bin/blender --version || echo "blender not at /snap/bin/blender"
-          ls -la /snap/bin/ | grep blender || echo "no blender in /snap/bin"
+          /snap/bin/blender --version
+          /snap/bin/blender -b -P -c "import bpy; print('bpy ok'); print(bpy.app.version)"
 
       - name: Install FFmpeg
         run: |
