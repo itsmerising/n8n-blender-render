@@ -77,14 +77,26 @@ jobs:
             --overlay_scale "$OVERLAY_SCALE" \
             --blend_path "$BLEND_PATH"
 
-      - name: Verify output
+      - name: Find and verify output
         run: |
-          ls -la /tmp/${{ github.event.inputs.job_id }}.mp4
+          JOB_ID="${{ github.event.inputs.job_id }}"
+          echo "Looking for output files..."
+          find /tmp -name "*${JOB_ID}*" -type f 2>/dev/null | head -20
+          ls -la /tmp/ 2>/dev/null | head -30
+          # Find the actual MP4 file
+          OUTPUT_FILE=$(find /tmp -name "*${JOB_ID}*.mp4" -type f 2>/dev/null | head -1)
+          if [ -z "$OUTPUT_FILE" ]; then
+            echo "ERROR: No MP4 file found for job $JOB_ID"
+            exit 1
+          fi
+          echo "Found output: $OUTPUT_FILE"
+          ls -la "$OUTPUT_FILE"
+          echo "OUTPUT_FILE=$OUTPUT_FILE" >> $GITHUB_ENV
 
       - name: Upload MP4 artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ github.event.inputs.job_id }}
-          path: /tmp/${{ github.event.inputs.job_id }}.mp4
+          path: ${{ env.OUTPUT_FILE }}
           retention-days: 7
           compression-level: 0
