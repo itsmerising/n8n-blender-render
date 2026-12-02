@@ -39,15 +39,17 @@ jobs:
     name: Render on Ubuntu
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    container:
+      image: blenderorg/blender:4.2
+      options: --user root
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install system dependencies (Blender, Manim, FFmpeg)
+      - name: Install Manim and FFmpeg
         run: |
-          sudo apt-get update
-          sudo apt-get install -y blender ffmpeg python3-pip
-          pip3 install manim
+          apt-get update && apt-get install -y ffmpeg python3-pip
+          pip3 install --no-cache-dir manim
 
       - name: Download render script
         run: |
