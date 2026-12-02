@@ -68,13 +68,14 @@ jobs:
           MANIM_SCRIPT: ${{ github.event.inputs.manim_script_b64 }}
           OVERLAY_POSITION: ${{ github.event.inputs.overlay_position }}
           OVERLAY_SCALE: ${{ github.event.inputs.overlay_scale }}
+          BLEND_PATH: ${{ github.event.inputs.blend_url != '' && 'scene.blend' || '' }}
         run: |
-          blender -b scene.blend -P render.py -- \
+          blender -b -P render.py -- \
             --job_id "$JOB_ID" \
             --manim_script "$MANIM_SCRIPT" \
             --overlay_position "$OVERLAY_POSITION" \
             --overlay_scale "$OVERLAY_SCALE" \
-            --blend_path "scene.blend"
+            --blend_path "$BLEND_PATH"
 
       - name: Verify output
         run: |
