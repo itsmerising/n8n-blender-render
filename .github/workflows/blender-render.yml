@@ -12,9 +12,10 @@ on:
         required: true
         type: string
       blend_url:
-        description: 'Raw URL to scene.blend file (Gist)'
-        required: true
+        description: 'Raw URL to scene.blend file (Gist, optional)'
+        required: false
         type: string
+        default: ''
       manim_script_b64:
         description: 'Base64-encoded Manim Python script for overlay (optional)'
         required: false
@@ -56,7 +57,8 @@ jobs:
           curl -L -o render.py "${{ github.event.inputs.script_url }}"
           chmod +x render.py
 
-      - name: Download .blend file
+      - name: Download .blend file (if provided)
+        if: ${{ github.event.inputs.blend_url != '' }}
         run: |
           curl -L -o scene.blend "${{ github.event.inputs.blend_url }}"
 
@@ -71,7 +73,8 @@ jobs:
             --job_id "$JOB_ID" \
             --manim_script "$MANIM_SCRIPT" \
             --overlay_position "$OVERLAY_POSITION" \
-            --overlay_scale "$OVERLAY_SCALE"
+            --overlay_scale "$OVERLAY_SCALE" \
+            --blend_path "scene.blend"
 
       - name: Verify output
         run: |
