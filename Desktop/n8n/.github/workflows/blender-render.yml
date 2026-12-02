@@ -1,0 +1,54 @@
+name: Blender Render
+on:
+  workflow_dispatch:
+    inputs:
+      script_url:
+        description: "Raw URL to Blender Python script (.py)"
+        required: true
+        type: string
+      job_id:
+        description: "Unique job identifier"
+        required: true
+        type: string
+      blend_url:
+        description: "Raw URL to .blend file (optional)"
+        required: false
+        type: string
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Install Blender
+        run: |
+          sudo apt update && sudo apt install -y blender
+
+      - name: Download script
+        run: |
+          curl -L -o /tmp/render.py "${{ inputs.script_url }}"
+
+      - name: Download .blend (if provided)
+        if: inputs.blend_url != ''
+        run: |
+          curl -L -o /tmp/scene.blend "${{ inputs.blend_url }}"
+
+      - name: Render
+        run: |
+          cd /tmp
+          blender -b ${BLEND_FILE:-/tmp/scene.blend} -P render.py -- --job_id "${{ inputs.job_id }}"
+        env:
+          BLEND_FILE: ${{ inputs.blend_url != '' && '/tmp/scene.blend' || '' }}
+
+      - name: Find output
+        id: find_output
+        run: |
+          FILE=$(find /tmp -name "*.mp4" -o -name "*.mov" -o -name "*.mkv" | head -1)
+          echo "output_path=$FILE" >> $GITHUB_OUTPUT
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: render-${{ inputs.job_id }}
+          path: ${{ steps.find_output.outputs.output_path }}
+          retention-days: 7
