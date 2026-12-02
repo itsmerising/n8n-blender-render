@@ -54,6 +54,52 @@ jobs:
           echo 'import bpy; print("bpy ok"); print(bpy.app.version)' > /tmp/test_bpy.py
           blender -b -P /tmp/test_bpy.py
 
+      - name: Test minimal render
+        run: |
+          cat > /tmp/test_render.py << 'EOF'
+          import bpy
+          import os
+          scene = bpy.context.scene
+          scene.render.engine = 'BLENDER_EEVEE_NEXT'
+          scene.render.resolution_x = 1920
+          scene.render.resolution_y = 1080
+          scene.render.fps = 30
+          scene.render.image_settings.file_format = 'PNG'
+          scene.render.threads = 2
+          
+          frame_dir = "/tmp/test_frames"
+          os.makedirs(frame_dir, exist_ok=True)
+          scene.render.filepath = os.path.join(frame_dir, "frame_")
+          
+          # Clear and create simple scene
+          bpy.ops.object.select_all(action='SELECT')
+          bpy.ops.object.delete()
+          bpy.ops.mesh.primitive_cube_add(location=(0, 0, 0))
+          cube = bpy.context.active_object
+          cube.keyframe_insert(data_path="location", frame=1)
+          cube.location.x = 2
+          cube.keyframe_insert(data_path="location", frame=10)
+          
+          bpy.ops.object.camera_add(location=(5, -5, 3))
+          cam = bpy.context.active_object
+          cam.rotation_euler = (0.8, 0, 0.8)
+          scene.camera = cam
+          
+          bpy.ops.object.light_add(type='SUN', location=(5, 5, 10))
+          
+          print("Rendering 10 frames...")
+          bpy.ops.render.render(animation=True, write_still=False)
+          print("Render done")
+          
+          # Check frames
+          frames = os.listdir(frame_dir)
+          print(f"Frames rendered: {len(frames)}")
+          for f in frames:
+              print(f"  {f}")
+          EOF
+          blender -b -P /tmp/test_render.py
+          ls -la /tmp/test_frames/
+
       - name: Install FFmpeg
         run: |
           sudo apt-get install -y ffmpeg
