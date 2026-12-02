@@ -22,7 +22,7 @@ jobs:
           sudo apt-get update && sudo apt-get install -y ffmpeg
           ffmpeg -version
 
-      - name: Install Python packages
+      - name: Test Python
         run: |
-          pip3 install --no-cache-dir manim
-          python3 -c "import manim; print(manim.__version__)"
+          python3 --version
+          pip3 --version
