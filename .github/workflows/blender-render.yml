@@ -51,7 +51,8 @@ jobs:
       - name: Verify Blender
         run: |
           blender --version
-          blender -b -P -c "import bpy; print('bpy ok'); print(bpy.app.version)"
+          echo 'import bpy; print("bpy ok"); print(bpy.app.version)' > /tmp/test_bpy.py
+          blender -b -P /tmp/test_bpy.py
 
       - name: Install FFmpeg
         run: |
