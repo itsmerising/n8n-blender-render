@@ -1,0 +1,84 @@
+name: Blender Render
+
+on:
+  workflow_dispatch:
+    inputs:
+      script_url:
+        description: 'Raw URL to render.py script (Gist)'
+        required: true
+        type: string
+      job_id:
+        description: 'Unique job identifier'
+        required: true
+        type: string
+      blend_url:
+        description: 'Raw URL to scene.blend file (Gist)'
+        required: true
+        type: string
+      manim_script_b64:
+        description: 'Base64-encoded Manim Python script for overlay (optional)'
+        required: false
+        type: string
+      overlay_position:
+        description: 'Overlay position: tl, tr, bl, br, center'
+        required: false
+        type: string
+        default: 'center'
+      overlay_scale:
+        description: 'Overlay scale relative to main video (0.1-1.0)'
+        required: false
+        type: string
+        default: '0.3'
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  render:
+    name: Render on Ubuntu
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install system dependencies (Blender, Manim, FFmpeg)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender ffmpeg python3-pip
+          pip3 install manim
+
+      - name: Download render script
+        run: |
+          curl -L -o render.py "${{ github.event.inputs.script_url }}"
+          chmod +x render.py
+
+      - name: Download .blend file
+        run: |
+          curl -L -o scene.blend "${{ github.event.inputs.blend_url }}"
+
+      - name: Run Blender render
+        env:
+          JOB_ID: ${{ github.event.inputs.job_id }}
+          MANIM_SCRIPT: ${{ github.event.inputs.manim_script_b64 }}
+          OVERLAY_POSITION: ${{ github.event.inputs.overlay_position }}
+          OVERLAY_SCALE: ${{ github.event.inputs.overlay_scale }}
+        run: |
+          blender -b scene.blend -P render.py -- \
+            --job_id "$JOB_ID" \
+            --manim_script "$MANIM_SCRIPT" \
+            --overlay_position "$OVERLAY_POSITION" \
+            --overlay_scale "$OVERLAY_SCALE"
+
+      - name: Verify output
+        run: |
+          ls -la /tmp/${{ github.event.inputs.job_id }}.mp4
+
+      - name: Upload MP4 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ github.event.inputs.job_id }}
+          path: /tmp/${{ github.event.inputs.job_id }}.mp4
+          retention-days: 7
+          compression-level: 0
