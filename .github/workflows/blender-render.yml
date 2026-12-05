@@ -44,9 +44,17 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Blender (via apt)
+      - name: Install system dependencies (Blender + Manim)
         run: |
-          sudo apt-get update && sudo apt-get install -y blender
+          sudo apt-get update && sudo apt-get install -y \
+            blender \
+            ffmpeg \
+            libpango1.0-dev \
+            libcairo2-dev \
+            pkg-config \
+            python3-dev \
+            libgirepository1.0-dev \
+            gir1.2-pango-1.0
 
       - name: Verify Blender
         run: |
@@ -100,9 +108,9 @@ jobs:
           blender -b -P /tmp/test_render.py
           ls -la /tmp/test_frames/
 
-      - name: Install FFmpeg
+      - name: Install Manim (with deps pre-installed)
         run: |
-          sudo apt-get install -y ffmpeg
+          pip install --no-cache-dir manim
 
       - name: Download render script
         run: |
